@@ -1,0 +1,49 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Helper function: check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function: check if user is owner of the folder/file
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Receipt images bucket
+    match /receipts/{userId}/{allPaths=**} {
+      // Users can only read/write their own receipt images
+      allow read, write: if isOwner(userId);
+      
+      // File size limits: max 5MB per receipt image
+      allow write: if isAuthenticated() && 
+        request.resource.size < 5 * 1024 * 1024 && // 5MB max
+        request.resource.contentType.matches('image/(png|jpg|jpeg|gif|webp)');
+    }
+    
+    // Profile photos bucket
+    match /profilePhotos/{userId}/{allPaths=**} {
+      // Users can only read/write their own profile photos
+      allow read, write: if isOwner(userId);
+      
+      // File size limits: max 2MB per profile photo
+      allow write: if isAuthenticated() && 
+        request.resource.size < 2 * 1024 * 1024 && // 2MB max
+        request.resource.contentType.matches('image/(png|jpg|jpeg|gif|webp)');
+    }
+    
+    // Backup/export files bucket
+    match /exports/{userId}/{allPaths=**} {
+      // Users can read their own exports, only server can write
+      allow read: if isOwner(userId);
+      allow write: if false; // Only Firebase Admin SDK can write
+    }
+    
+    // Default: deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

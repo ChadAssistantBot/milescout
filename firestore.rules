@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function: check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function: check if user owns the document
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Users collection
+    match /users/{userId} {
+      // Users can only read/write their own profile
+      allow read, write: if isOwner(userId);
+      
+      // Allow creation of user profile on sign-up (via Cloud Function or client)
+      allow create: if isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Trips collection
+    match /trips/{tripId} {
+      // Users can only access their own trips
+      allow read, write: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Receipts collection
+    match /receipts/{receiptId} {
+      // Users can only access their own receipts
+      allow read, write: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Subscriptions collection (optional, for RevenueCat webhook updates)
+    match /subscriptions/{userId} {
+      // Users can read their own subscription status
+      // Firebase Admin SDK (via Cloud Functions) can write subscription updates
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow write: if false; // Only Cloud Functions can write via Admin SDK
+    }
+  }
+}
